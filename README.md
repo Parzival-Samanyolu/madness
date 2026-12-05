@@ -69,6 +69,7 @@ To change a user's plan, use the Admin page. Stripe billing has a stub ready in 
 
 - The model file is about 17.6 GB (4-bit), a bit more than the card's 16 GB, so the experts of some of its 24 layers live in system RAM (32 GB) and the rest stays on the GPU. Its image encoder is never loaded (`--no-mmproj`), so that memory goes to chats too.
 - The rest of the GPU holds a **shared context pool** (8-bit KV cache, about 4.5 GB for 256k tokens, ~17 KB per token), so 2 chats can each reach the plans' **128k**. The smaller pool leaves room to keep more of the model on the GPU, so each chat is faster. Its middle layers run three times per token, so expect it a little slower per token than its 3.4B active parameters suggest; `madness bench` shows the real numbers.
+- If 2 x 128k leaves too little of the model on the GPU: `sudo /opt/madness/install.sh fit 131072` on the GPU box (2 x 64k, more of the model on the GPU), then `sudo madness set PLAN_CONTEXT_TOKENS 64000` on the VPS so the plans match.
 - The model itself handles up to 1M tokens; the 16 GB card is what limits the pool. For more chats: `sudo madness set LLM_PARALLEL 4` plus `LLM_CTX 524288` and `LLM_CPU_MOE 17` (4 x 128k, slower per chat).
 - **2 chats generate at the same time** by default; more requests queue until one finishes.
 - Modes: `low` answers without thinking, `medium` thinks up to 4096 tokens, `high` thinks without a cap.

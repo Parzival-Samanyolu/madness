@@ -388,7 +388,8 @@ gpu_start_model() {
   # Goal: 2 chats that can each reach 131072 tokens (pool 262144, ~4.5 GB at 8-bit; plans allow 128k). The model
   # (17.6 GB) is bigger than the 16 GB card, so the experts of some of its 24 layers live in system RAM (--n-cpu-moe).
   # Fewer layers in RAM is faster, so try those first; only then fall back to a smaller pool (64k per chat).
-  local tries=("262144 8" "262144 10" "262144 12" "262144 14" "262144 16" "262144 18" "262144 20" "262144 24" "131072 24")
+  local tries=("262144 8" "262144 10" "262144 12" "262144 14" "262144 16" "262144 18" "262144 20" "262144 24"
+               "131072 4" "131072 6" "131072 8" "131072 10" "131072 12" "131072 14" "131072 16" "131072 18" "131072 20" "131072 24")
   for t in "${tries[@]}"; do
     local ctx=${t% *} moe=${t#* }
     (( ctx > $(env_get LLM_CTX) )) && continue
@@ -456,6 +457,14 @@ install_gpu() {
   echo "  Measure speed:        madness bench"
 }
 
+# Finds how much of the model fits on the GPU again, keeping the current context pool, or a new one:
+# `install.sh fit 131072` = 2 chats x 64k (frees GPU memory for the model, so each chat is faster).
+fit_gpu() {
+  [[ $(env_get ROLE) == gpu ]] || die "Run this on the GPU box."
+  if [[ -n ${1:-} ]]; then env_set LLM_CTX "$1"; fi
+  gpu_start_model
+}
+
 main() {
   need_root
   exec > >(tee -a "$LOG") 2>&1
@@ -464,6 +473,7 @@ main() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --pair) PAIR_URL="$2"; shift 2 ;;
+      [0-9]*) FIT_CTX="$1"; shift ;;
       *) shift ;;
     esac
   done
@@ -471,7 +481,8 @@ main() {
     vps) install_vps ;;
     gpu) install_gpu ;;
     tune) tune_gpu ;;
-    *) echo "Usage: install.sh vps | gpu [--pair URL] | tune"; exit 1 ;;
+    fit) fit_gpu "${FIT_CTX:-}" ;;
+    *) echo "Usage: install.sh vps | gpu [--pair URL] | tune | fit [CONTEXT_POOL]"; exit 1 ;;
   esac
 }
 
