@@ -9,6 +9,9 @@ services:
     environment:
       LLAMA_CACHE: /models
       LLAMA_API_KEY: ${LLM_API_KEY}
+      # 1 once the model is fully downloaded: start from the local copy without asking Hugging Face first
+      # (on a flaky network that check can hang the start forever at "initializing").
+      LLAMA_ARG_OFFLINE: ${LLM_OFFLINE:-0}
     volumes: ["./models:/models:Z"]
     # Fedora's SELinux stops the container from running llama.cpp's binary next to the GPU libraries
     # (an AVC "execute" denial on llama-server.bin); NVIDIA's guidance for GPU containers is label=disable.

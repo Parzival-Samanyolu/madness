@@ -134,7 +134,7 @@ EOF
 setup_https() {
   step "HTTPS for https://$(env_get DOMAIN)"
   local site="$DIR/deploy/site.caddy"
-  sed "s|__DOMAIN__|$(env_get DOMAIN)|g" "$DIR/deploy/site.caddy.tmpl" >"$site"
+  sed "s|__DOMAIN__|$(env_get DOMAIN | sed 's/ /, /g')|g" "$DIR/deploy/site.caddy.tmpl" >"$site"
   if systemctl is-active -q caddy && [[ -f /etc/caddy/Caddyfile ]]; then
     local target
     if grep -qE '^\s*import\s+sites/\*' /etc/caddy/Caddyfile && [[ -d /etc/caddy/sites ]]; then
@@ -181,7 +181,7 @@ install_vps() {
   [[ -n $(env_get LLM_API_KEY) ]] || env_set LLM_API_KEY "$(rand 48)"
   if [[ -z $(env_get ADMIN_EMAIL) ]]; then
     local email pw
-    email=$(ask "Admin email (your login for the admin page)" "${ADMIN_EMAIL:-admin@$(env_get DOMAIN)}")
+    email=$(ask "Admin email (your login for the admin page)" "${ADMIN_EMAIL:-admin@$(env_get DOMAIN | cut -d' ' -f1)}")
     pw=${ADMIN_PASSWORD:-$(ask_secret "Admin password (leave empty to generate one)")}
     [[ -n $pw ]] || pw=$(rand 16)
     env_set ADMIN_EMAIL "$email"; env_set ADMIN_PASSWORD "$pw"
@@ -217,7 +217,7 @@ EOF
 
   echo
   echo "${c_green}Website + API are installed.${c_off}"
-  echo "  Site:      https://$(env_get DOMAIN)   (HTTPS can take a minute on first visit)"
+  echo "  Site:      https://$(env_get DOMAIN | cut -d' ' -f1)   (HTTPS can take a minute on first visit)"
   echo "  Admin:     $(env_get ADMIN_EMAIL) / $(env_get ADMIN_PASSWORD)"
   echo "  Next:      sudo madness pair   (then type the command it shows on the GPU box)"
 }
@@ -260,7 +260,9 @@ EOF
 
 gpu_system_setup() {
   step "System settings for an always-on server"
-  hostnamectl set-hostname madness-gpu
+  # Renaming the box under a running KDE/GNOME session can break the desktop (X11 logins are tied to the name),
+  # so only rename once; the new name settles fully at the next reboot.
+  [[ $(hostnamectl --static 2>/dev/null) == madness-gpu ]] || hostnamectl set-hostname madness-gpu
   systemctl mask -q sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
   ok "Sleep disabled (the AI stays online), hostname set"
   if systemctl is-enabled -q sddm 2>/dev/null || systemctl is-enabled -q gdm 2>/dev/null; then
@@ -364,12 +366,30 @@ gpu_start_model() {
   mkdir -p "$DIR/models"
   # Slow or flaky networks: keep retrying the image download instead of giving up on the first timeout.
   until compose pull -q llm; do warn "Download interrupted (network?), retrying in 30 s"; sleep 30; done
+  # Another model server already on port 8080 would answer the health check instead of ours (and without the GPU).
+  compose stop llm >/dev/null 2>&1 || true
+  if ss -ltnp 'sport = :8080' 2>/dev/null | grep -q LISTEN; then
+    local who; who=$(ss -ltnp 'sport = :8080' | grep -o 'users:.*' | head -1)
+    local unit; unit=$(ss -ltnp 'sport = :8080' | grep -oP 'pid=\K[0-9]+' | head -1 | xargs -r ps -o unit= -p 2>/dev/null | head -1)
+    die "Port 8080 is already used by another program ($who${unit:+, service $unit}). Stop it${unit:+ with: sudo systemctl disable --now $unit}, then run this again."
+  fi
   [[ -n $(env_get LLM_CTX) ]] || env_set LLM_CTX 262144
   [[ -n $(env_get LLM_PARALLEL) ]] || env_set LLM_PARALLEL 2
+  # A fully downloaded model starts offline: llama.cpp otherwise asks Hugging Face for updates first, which on a
+  # flaky network can hang at "initializing" with no error. Partial downloads end in .downloadInProgress.
+  local m; m=$(env_get LLM_MODEL); m=${m:-ggml-org/Inkling-2-Mini-GGUF:IQ4_NL}
+  local repo=${m%%:*}; local mdir="$DIR/models/models--${repo//\//--}"
+  if [[ -n $(find "$mdir/snapshots" -iname "*${m##*:}*.gguf" 2>/dev/null | head -1) ]] \
+     && [[ -z $(find "$mdir" -name '*.downloadInProgress' 2>/dev/null | head -1) ]]; then
+    env_set LLM_OFFLINE 1
+  else
+    env_set LLM_OFFLINE 0
+  fi
   # Goal: 2 chats that can each reach 131072 tokens (pool 262144, ~4.5 GB at 8-bit; plans allow 128k). The model
   # (17.6 GB) is bigger than the 16 GB card, so the experts of some of its 24 layers live in system RAM (--n-cpu-moe).
   # Fewer layers in RAM is faster, so try those first; only then fall back to a smaller pool (64k per chat).
-  local tries=("262144 8" "262144 10" "262144 12" "262144 14" "262144 16" "262144 18" "262144 20" "262144 24" "131072 24")
+  local tries=("262144 8" "262144 10" "262144 12" "262144 14" "262144 16" "262144 18" "262144 20" "262144 24"
+               "131072 4" "131072 6" "131072 8" "131072 10" "131072 12" "131072 14" "131072 16" "131072 18" "131072 20" "131072 24")
   for t in "${tries[@]}"; do
     local ctx=${t% *} moe=${t#* }
     (( ctx > $(env_get LLM_CTX) )) && continue
@@ -393,7 +413,7 @@ gpu_start_model() {
       sleep 5
     done
     echo
-    if (( started )); then ok "Model online: context pool $ctx tokens, $(env_get LLM_PARALLEL) chats at once, $moe layers' experts in RAM"; return 0; fi
+    if (( started )); then env_set LLM_OFFLINE 1; ok "Model online: context pool $ctx tokens, $(env_get LLM_PARALLEL) chats at once, $moe layers' experts in RAM"; return 0; fi
   done
   die "Model did not start. Run 'madness logs' to see why."
 }
@@ -437,6 +457,14 @@ install_gpu() {
   echo "  Measure speed:        madness bench"
 }
 
+# Finds how much of the model fits on the GPU again, keeping the current context pool, or a new one:
+# `install.sh fit 131072` = 2 chats x 64k (frees GPU memory for the model, so each chat is faster).
+fit_gpu() {
+  [[ $(env_get ROLE) == gpu ]] || die "Run this on the GPU box."
+  if [[ -n ${1:-} ]]; then env_set LLM_CTX "$1"; fi
+  gpu_start_model
+}
+
 main() {
   need_root
   exec > >(tee -a "$LOG") 2>&1
@@ -445,6 +473,7 @@ main() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --pair) PAIR_URL="$2"; shift 2 ;;
+      [0-9]*) FIT_CTX="$1"; shift ;;
       *) shift ;;
     esac
   done
@@ -452,7 +481,8 @@ main() {
     vps) install_vps ;;
     gpu) install_gpu ;;
     tune) tune_gpu ;;
-    *) echo "Usage: install.sh vps | gpu [--pair URL] | tune"; exit 1 ;;
+    fit) fit_gpu "${FIT_CTX:-}" ;;
+    *) echo "Usage: install.sh vps | gpu [--pair URL] | tune | fit [CONTEXT_POOL]"; exit 1 ;;
   esac
 }
 

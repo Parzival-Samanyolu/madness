@@ -3,6 +3,8 @@
 set -euo pipefail
 DIR=/opt/madness
 [[ -f $DIR/.env ]] || { echo "Madness is not installed here ($DIR/.env missing)."; exit 1; }
+# .env holds secrets and is readable by root only; re-run with sudo instead of silently reading nothing.
+[[ -r $DIR/.env ]] || exec sudo "$0" "$@"
 env_get() { grep -E "^$1=" "$DIR/.env" | tail -1 | cut -d= -f2- | sed 's/\$\$/$/g' || true; }
 ROLE=$(env_get ROLE)
 compose() { (cd "$DIR" && docker compose -f "docker-compose.$ROLE.yml" "$@"); }
@@ -19,8 +21,10 @@ case "${1:-help}" in
       systemctl is-active -q madness-tunnel && echo "  connected" || echo "  not connected (journalctl -u madness-tunnel)"
     fi
     if [[ $ROLE == vps ]]; then
-      echo; echo "== Website: https://$(env_get DOMAIN)"
-      curl -fsS --max-time 10 "https://$(env_get DOMAIN)/api/health" && echo || echo "  not reachable yet"
+      for d in $(env_get DOMAIN); do
+        echo; echo "== Website: https://$d"
+        curl -fsS --max-time 10 "https://$d/api/health" && echo || echo "  not reachable yet"
+      done
     else
       echo; echo "== GPU"
       nvidia-smi --query-gpu=name,memory.used,memory.total,utilization.gpu,temperature.gpu --format=csv,noheader || true
@@ -62,7 +66,7 @@ case "${1:-help}" in
     # sudo madness pair-command    -> shows the pending command again
     root "$@"; [[ $ROLE == vps ]] || { echo "Run 'sudo madness pair' on the VPS."; exit 1; }
     repo=$(git -C "$DIR" remote get-url origin); branch=$(git -C "$DIR" rev-parse --abbrev-ref HEAD)
-    args=("$DIR/scripts/pair_server.py" "$(env_get DOMAIN)" "$(env_get PUBLIC_IP)" "$(env_get LLM_API_KEY)" "$repo" "$branch")
+    d=$(env_get DOMAIN); args=("$DIR/scripts/pair_server.py" "${d%% *}" "$(env_get PUBLIC_IP)" "$(env_get LLM_API_KEY)" "$repo" "$branch")
     if [[ -n ${2:-} ]]; then
       # A finished or failed earlier run leaves the unit behind; clear it so the name is free.
       systemctl stop madness-pair 2>/dev/null || true; systemctl reset-failed madness-pair 2>/dev/null || true; rm -f /run/madness-pair.txt
@@ -80,13 +84,15 @@ case "${1:-help}" in
     elif ss -tln | grep -q "127.0.0.1:18080 "; then echo "No pairing pending: the GPU box is already connected."
     else echo "No pairing pending. Start one: sudo madness pair 24"; fi ;;
   domain)
-    root "$@"; [[ -n ${2:-} ]] || { echo "usage: sudo madness domain example.com   (point its DNS A record at $(env_get PUBLIC_IP) first)"; exit 1; }
-    sed -i "s|^DOMAIN=.*|DOMAIN=$2|" "$DIR/.env"
+    # sudo madness domain a.com            -> serve only a.com
+    # sudo madness domain a.com b.com      -> serve both at once (same site, each gets its own HTTPS certificate)
+    root "$@"; shift; [[ $# -gt 0 ]] || { echo "usage: sudo madness domain example.com [second.com ...]   (point each one's DNS A record at $(env_get PUBLIC_IP) first)"; exit 1; }
+    sed -i "s|^DOMAIN=.*|DOMAIN=$*|" "$DIR/.env"
     for f in /etc/caddy/sites/madness.caddy /etc/caddy/madness.caddy; do if [[ -f $f ]]; then old_site=$f; fi; done
-    sed "s|__DOMAIN__|$2|g" "$DIR/deploy/site.caddy.tmpl" >"$DIR/deploy/site.caddy"
+    sed "s|__DOMAIN__|$(sed 's/ /, /g' <<<"$*")|g" "$DIR/deploy/site.caddy.tmpl" >"$DIR/deploy/site.caddy"
     if [[ -n ${old_site:-} ]]; then cp "$DIR/deploy/site.caddy" "$old_site" && caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null && systemctl reload caddy
     else compose up -d edge; fi
-    echo "Now serving on https://$2" ;;
+    for d in "$@"; do echo "Now serving on https://$d"; done ;;
   set)
     root "$@"; [[ -n ${3:-} ]] || { echo "usage: sudo madness set KEY VALUE   (e.g. LLM_PARALLEL 12, LLM_CTX 98304)"; exit 1; }
     if grep -qE "^$2=" "$DIR/.env"; then sed -i "s|^$2=.*|$2=$3|" "$DIR/.env"; else echo "$2=$3" >>"$DIR/.env"; fi
@@ -106,7 +112,7 @@ sudo madness backup       database backup now (VPS; also runs daily)
 sudo madness restore F    restore a backup (VPS)
 sudo madness pair [hours] connect a (new) GPU box (VPS); with hours it waits in the background
 sudo madness pair-command show the pending pairing command again (VPS)
-sudo madness domain D     switch to your own domain (VPS)
+sudo madness domain D [D2] switch to your own domain(s); several = all served at once (VPS)
 sudo madness set K V      change a setting in .env and apply (e.g. LLM_PARALLEL 12)
 USAGE
     ;;

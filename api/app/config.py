@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 
 from pydantic import BaseModel
@@ -17,6 +18,10 @@ class Plan(BaseModel):
     max_context_tokens: int  # prompt + history the model sees per request
 
 
+# Context per chat, matched to the GPU box's pool (LLM_CTX / LLM_PARALLEL there, minus a little margin for
+# token estimates): 128_000 for 2 x 131072, 64_000 for 2 x 65536. Set PLAN_CONTEXT_TOKENS in the VPS's .env.
+CONTEXT_TOKENS = int(os.environ.get("PLAN_CONTEXT_TOKENS") or 128_000)
+
 # Internal names stay "free"/"pro" (stored on users); people see Neuron and Myelin.
 PRICE_PER_MILLION_USD = 1.0
 CACHE_PRICE_PER_MILLION_USD = 0.10
@@ -26,13 +31,13 @@ PLANS: dict[str, Plan] = {
         name="free", label="Neuron", price_usd=0,
         requests_per_minute=20, usd_per_week=10, price_per_million_usd=PRICE_PER_MILLION_USD,
         cache_price_per_million_usd=CACHE_PRICE_PER_MILLION_USD,
-        max_output_tokens=8192, max_concurrent=1, max_context_tokens=128_000,
+        max_output_tokens=8192, max_concurrent=1, max_context_tokens=CONTEXT_TOKENS,
     ),
     "pro": Plan(
         name="pro", label="Myelin", price_usd=10,
         requests_per_minute=60, usd_per_week=50, price_per_million_usd=PRICE_PER_MILLION_USD,
         cache_price_per_million_usd=CACHE_PRICE_PER_MILLION_USD,
-        max_output_tokens=16384, max_concurrent=3, max_context_tokens=128_000,
+        max_output_tokens=16384, max_concurrent=3, max_context_tokens=CONTEXT_TOKENS,
     ),
 }
 
