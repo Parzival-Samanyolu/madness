@@ -375,6 +375,16 @@ gpu_start_model() {
   fi
   [[ -n $(env_get LLM_CTX) ]] || env_set LLM_CTX 262144
   [[ -n $(env_get LLM_PARALLEL) ]] || env_set LLM_PARALLEL 2
+  # A fully downloaded model starts offline: llama.cpp otherwise asks Hugging Face for updates first, which on a
+  # flaky network can hang at "initializing" with no error. Partial downloads end in .downloadInProgress.
+  local m; m=$(env_get LLM_MODEL); m=${m:-ggml-org/Inkling-2-Mini-GGUF:IQ4_NL}
+  local repo=${m%%:*}; local mdir="$DIR/models/models--${repo//\//--}"
+  if [[ -n $(find "$mdir/snapshots" -iname "*${m##*:}*.gguf" 2>/dev/null | head -1) ]] \
+     && [[ -z $(find "$mdir" -name '*.downloadInProgress' 2>/dev/null | head -1) ]]; then
+    env_set LLM_OFFLINE 1
+  else
+    env_set LLM_OFFLINE 0
+  fi
   # Goal: 2 chats that can each reach 131072 tokens (pool 262144, ~4.5 GB at 8-bit; plans allow 128k). The model
   # (17.6 GB) is bigger than the 16 GB card, so the experts of some of its 24 layers live in system RAM (--n-cpu-moe).
   # Fewer layers in RAM is faster, so try those first; only then fall back to a smaller pool (64k per chat).
@@ -402,7 +412,7 @@ gpu_start_model() {
       sleep 5
     done
     echo
-    if (( started )); then ok "Model online: context pool $ctx tokens, $(env_get LLM_PARALLEL) chats at once, $moe layers' experts in RAM"; return 0; fi
+    if (( started )); then env_set LLM_OFFLINE 1; ok "Model online: context pool $ctx tokens, $(env_get LLM_PARALLEL) chats at once, $moe layers' experts in RAM"; return 0; fi
   done
   die "Model did not start. Run 'madness logs' to see why."
 }
