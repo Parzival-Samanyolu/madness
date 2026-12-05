@@ -134,7 +134,7 @@ EOF
 setup_https() {
   step "HTTPS for https://$(env_get DOMAIN)"
   local site="$DIR/deploy/site.caddy"
-  sed "s|__DOMAIN__|$(env_get DOMAIN)|g" "$DIR/deploy/site.caddy.tmpl" >"$site"
+  sed "s|__DOMAIN__|$(env_get DOMAIN | sed 's/ /, /g')|g" "$DIR/deploy/site.caddy.tmpl" >"$site"
   if systemctl is-active -q caddy && [[ -f /etc/caddy/Caddyfile ]]; then
     local target
     if grep -qE '^\s*import\s+sites/\*' /etc/caddy/Caddyfile && [[ -d /etc/caddy/sites ]]; then
@@ -181,7 +181,7 @@ install_vps() {
   [[ -n $(env_get LLM_API_KEY) ]] || env_set LLM_API_KEY "$(rand 48)"
   if [[ -z $(env_get ADMIN_EMAIL) ]]; then
     local email pw
-    email=$(ask "Admin email (your login for the admin page)" "${ADMIN_EMAIL:-admin@$(env_get DOMAIN)}")
+    email=$(ask "Admin email (your login for the admin page)" "${ADMIN_EMAIL:-admin@$(env_get DOMAIN | cut -d' ' -f1)}")
     pw=${ADMIN_PASSWORD:-$(ask_secret "Admin password (leave empty to generate one)")}
     [[ -n $pw ]] || pw=$(rand 16)
     env_set ADMIN_EMAIL "$email"; env_set ADMIN_PASSWORD "$pw"
@@ -217,7 +217,7 @@ EOF
 
   echo
   echo "${c_green}Website + API are installed.${c_off}"
-  echo "  Site:      https://$(env_get DOMAIN)   (HTTPS can take a minute on first visit)"
+  echo "  Site:      https://$(env_get DOMAIN | cut -d' ' -f1)   (HTTPS can take a minute on first visit)"
   echo "  Admin:     $(env_get ADMIN_EMAIL) / $(env_get ADMIN_PASSWORD)"
   echo "  Next:      sudo madness pair   (then type the command it shows on the GPU box)"
 }
