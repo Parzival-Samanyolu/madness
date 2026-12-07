@@ -71,9 +71,9 @@ def test_weekly_usage_limit(client):
 def test_cached_tokens_cost_a_tenth():
     from app import limits
     plan = limits.plan_for("free")
-    assert limits.cost_usd(plan, 1_000_000, 0) == 1.0
-    assert abs(limits.cost_usd(plan, 1_000_000, 0, cached_tokens=1_000_000) - 0.10) < 1e-9
-    assert abs(limits.cost_usd(plan, 1_000_000, 1_000_000, cached_tokens=500_000) - 1.55) < 1e-9
+    assert limits.cost_usd(plan, 1_000_000, 0) == 5.0
+    assert abs(limits.cost_usd(plan, 1_000_000, 0, cached_tokens=1_000_000) - 0.50) < 1e-9
+    assert abs(limits.cost_usd(plan, 1_000_000, 1_000_000, cached_tokens=500_000) - 7.75) < 1e-9
 
 
 def test_cached_tokens_from_usage():
@@ -152,7 +152,7 @@ def test_models_show_plan_limits(client):
     h = {"Authorization": f"Bearer {make_key(client)}"}
     m = client.get("/v1/models", headers=h).json()["data"][0]
     assert m["context_length"] == 128_000 and m["max_output_tokens"] == 8192 and m["max_concurrent"] == 1
-    assert m["pricing"] == {"prompt": "0.000001", "completion": "0.000001", "input_cache_read": "0.0000001"}
+    assert m["pricing"] == {"prompt": "0.000005", "completion": "0.000005", "input_cache_read": "0.0000005"}
     assert "tools" in m["supported_parameters"]
 
 
@@ -162,7 +162,7 @@ def test_key_info(client):
     client.post("/v1/chat/completions", headers=h, json={"messages": [{"role": "user", "content": "hello"}]})
     d = client.get("/v1/key", headers=h).json()["data"]
     assert d["plan"] == "free" and d["plan_label"] == "Neuron" and d["limits"]["max_concurrent"] == 1
-    assert d["limits"]["usd_per_week"] == 10 and d["limits"]["cache_price_per_million_usd"] == 0.1
+    assert d["limits"]["usd_per_week"] == 5 and d["limits"]["cache_price_per_million_usd"] == 0.5
     assert d["usage"]["tokens_today"] > 0 and d["usage"]["usd_this_week"] > 0 and d["usage"]["resets_at"] > 0
     assert client.get("/v1/key").status_code == 401
 
@@ -199,4 +199,4 @@ def test_usage_cost_is_ours():
                       "prompt_tokens_details": {"cached_tokens": 1_000_000}}})).encode()
     out = json.loads(llm.rename_model(line, "synapse-2", lambda p, c, k: limits.cost_usd(plan, p, c, k))[5:])
     assert out["model"] == "synapse-2" and "provider" not in out and "is_byok" not in out["usage"]
-    assert abs(out["usage"]["cost"] - 0.10) < 1e-9
+    assert abs(out["usage"]["cost"] - 0.50) < 1e-9

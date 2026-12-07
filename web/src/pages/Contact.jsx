@@ -34,7 +34,7 @@ export default function Contact() {
         <dl className="mt-10 space-y-6 text-sm">
           <div className="border-t border-ink/80 pt-4">
             <dt className="font-serif text-xl">Myelin</dt>
-            <dd className="mt-1 leading-relaxed text-ink-2">$10 a month: $50 of use every week, 3 chats at once, longer answers. <Link to="/pricing" className="text-accent underline">Compare plans</Link></dd>
+            <dd className="mt-1 leading-relaxed text-ink-2">$50 a month: $25 of use (about 5 million tokens) every week, 3 chats at once, longer answers. <Link to="/pricing" className="text-accent underline">Compare plans</Link></dd>
           </div>
           <div className="border-t border-ink/80 pt-4">
             <dt className="font-serif text-xl">Xarı Bülbül</dt>
