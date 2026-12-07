@@ -113,8 +113,51 @@ function Overview({ stats, system, openUser }) {
 /* ---------- Users ---------- */
 const SORTS = [['created_at', 'Newest'], ['last_active', 'Last active'], ['tokens_24h', 'Tokens today'], ['tokens_7d', 'Tokens this week'], ['tokens_total', 'Tokens all time']]
 
+function AddUser({ open, onClose, onCreated }) {
+  const [email, setEmail] = useState('')
+  const [plan, setPlan] = useState('free')
+  const [error, setError] = useState('')
+  const [made, setMade] = useState(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { if (open) { setEmail(''); setPlan('free'); setError(''); setMade(null) } }, [open])
+  const submit = async (e) => {
+    e.preventDefault(); setError(''); setBusy(true)
+    try { const r = await api('/api/admin/users', { method: 'POST', body: { email, plan } }); setMade(r); onCreated() }
+    catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+  return (
+    <Modal open={open} onClose={onClose} title="Add user">
+      {made ? (
+        <div className="space-y-4 p-5 text-sm">
+          <p>Account created for <b>{made.email}</b>. Send them this password; it is shown only now. They can change it in Settings.</p>
+          <div className="flex items-center gap-2">
+            <code className="rounded bg-raised px-2 py-1 font-mono">{made.temporary_password}</code>
+            <button className="text-accent hover:underline" onClick={() => navigator.clipboard.writeText(made.temporary_password)}>Copy</button>
+          </div>
+          <div className="flex justify-end"><button className="btn btn-primary" onClick={onClose}>Done</button></div>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="space-y-3 p-5">
+          {error && <Alert>{error}</Alert>}
+          <input className="input" type="email" required autoFocus placeholder="Email" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <select value={plan} onChange={(e) => setPlan(e.target.value)} aria-label="Plan" className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm">
+            <option value="free">Neuron (free)</option><option value="pro">Myelin (paid)</option>
+          </select>
+          <p className="text-xs text-ink-3">Works even while sign-ups are closed. A random password is created for them.</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+            <button className="btn btn-primary" disabled={busy}>{busy ? 'Creating…' : 'Create account'}</button>
+          </div>
+        </form>
+      )}
+    </Modal>
+  )
+}
+
 function Users({ openUser, refreshKey }) {
   const [rows, setRows] = useState(null)
+  const [adding, setAdding] = useState(false)
+  const [added, setAdded] = useState(0)
   const [q, setQ] = useState('')
   const [sort, setSort] = useState('created_at')
   const [filter, setFilter] = useState('all')
@@ -122,7 +165,7 @@ function Users({ openUser, refreshKey }) {
   useEffect(() => {
     const t = setTimeout(() => api(`/api/admin/users?q=${encodeURIComponent(q)}`).then(setRows).catch((e) => setError(e.message)), 200)
     return () => clearTimeout(t)
-  }, [q, refreshKey])
+  }, [q, refreshKey, added])
   const shown = (rows || [])
     .filter((u) => filter === 'all' || (filter === 'pro' && u.plan === 'pro') || (filter === 'free' && u.plan === 'free') || (filter === 'banned' && u.is_banned) || (filter === 'admin' && u.is_admin))
     .sort((a, b) => (sort === 'created_at' || sort === 'last_active'
@@ -140,7 +183,9 @@ function Users({ openUser, refreshKey }) {
         <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort users" className="rounded-xl border border-line bg-surface px-3 py-2 text-sm">
           {SORTS.map(([k, l]) => <option key={k} value={k}>Sort: {l}</option>)}
         </select>
+        <button className="btn btn-primary py-2" onClick={() => setAdding(true)}>Add user</button>
       </div>
+      <AddUser open={adding} onClose={() => setAdding(false)} onCreated={() => setAdded((n) => n + 1)} />
       {error && <div className="p-3"><Alert>{error}</Alert></div>}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[52rem] text-left text-sm">
@@ -197,6 +242,12 @@ function UserDrawer({ id, onClose, onChanged }) {
     { label: 'Revoke all API keys', danger: true, title: 'Revoke all API keys?', body: 'Apps using their keys will stop working immediately.', run: () => act('/revoke-keys') },
     !self && { label: 'Reset password', title: 'Reset password?', body: 'Sets a new random password and logs them out. You will see the new password once, so you can send it to them.',
       run: async () => { const r = await act('/reset-password'); if (r) setTemp(r.temporary_password) } },
+    !self && { label: 'Delete user', danger: true, title: `Delete ${d.email}?`,
+      body: 'Permanently deletes the account with all of its chats, shared links, memories, API keys and usage history. This cannot be undone.',
+      run: async () => {
+        setError('')
+        try { await api(`/api/admin/users/${id}`, { method: 'DELETE' }); onChanged(); onClose() } catch (e) { setError(e.message) }
+      } },
   ].filter(Boolean)
 
   return (

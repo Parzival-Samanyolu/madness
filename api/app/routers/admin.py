@@ -8,15 +8,17 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from .. import llm
 from ..config import PLANS, get_settings
 from ..db import get_db, utcnow
 from ..limits import tokens_used_today, usd_used_this_week
-from ..models import ApiKey, Conversation, LoginSession, Message, Usage, User
+from ..models import (ApiKey, ContactMessage, Conversation, LoginSession, Memory, Message, SharedChat, Usage,
+                      User)
 from ..security import admin_user, hash_password
+from .auth import EMAIL_RE
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 TOKENS = Usage.prompt_tokens + Usage.completion_tokens
@@ -185,6 +187,46 @@ def revoke_keys(user_id: int, admin: User = Depends(admin_user), db: Session = D
         k.revoked_at = utcnow(); n += 1
     db.commit()
     return {"ok": True, "keys_revoked": n}
+
+
+class NewUser(BaseModel):
+    email: str
+    plan: str = "free"
+
+
+@router.post("/users")
+def create_user(body: NewUser, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """Creates an account (also while sign-ups are closed) with a random password shown once to the admin."""
+    email = body.email.strip().lower()
+    if not EMAIL_RE.match(email) or len(email) > 320:
+        raise HTTPException(400, "Enter a valid email address")
+    if body.plan not in PLANS:
+        raise HTTPException(400, "Unknown plan")
+    if db.scalar(select(User).where(func.lower(User.email) == email)):
+        raise HTTPException(409, "An account with this email already exists")
+    temp = secrets.token_urlsafe(9)
+    u = User(email=email, password_hash=hash_password(temp), plan=body.plan)
+    db.add(u)
+    db.commit()
+    return {"ok": True, "id": u.id, "email": u.email, "temporary_password": temp}
+
+
+@router.delete("/users/{user_id}")
+def delete_user(user_id: int, admin: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """Deletes the account and everything it owns: chats, shared links, memories, API keys, logins and usage.
+    Contact messages are kept without the account. Done row by row, so it doesn't depend on the database's cascades."""
+    u = _user(db, user_id)
+    if u.id == admin.id:
+        raise HTTPException(400, "You can't delete your own account")
+    convs = select(Conversation.id).where(Conversation.user_id == u.id)
+    db.execute(delete(SharedChat).where(SharedChat.conversation_id.in_(convs)))
+    db.execute(delete(Message).where(Message.conversation_id.in_(convs)))
+    for model in (Conversation, Usage, ApiKey, Memory, LoginSession):
+        db.execute(delete(model).where(model.user_id == u.id))
+    db.execute(update(ContactMessage).where(ContactMessage.user_id == u.id).values(user_id=None))
+    db.delete(u)
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/users/{user_id}/reset-password")
