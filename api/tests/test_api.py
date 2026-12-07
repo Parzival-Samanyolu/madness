@@ -162,7 +162,7 @@ def test_key_info(client):
     client.post("/v1/chat/completions", headers=h, json={"messages": [{"role": "user", "content": "hello"}]})
     d = client.get("/v1/key", headers=h).json()["data"]
     assert d["plan"] == "free" and d["plan_label"] == "Neuron" and d["limits"]["max_concurrent"] == 1
-    assert d["limits"]["usd_per_week"] == 10 and d["limits"]["cache_price_per_million_usd"] == 0.5
+    assert d["limits"]["usd_per_week"] == 5 and d["limits"]["cache_price_per_million_usd"] == 0.5
     assert d["usage"]["tokens_today"] > 0 and d["usage"]["usd_this_week"] > 0 and d["usage"]["resets_at"] > 0
     assert client.get("/v1/key").status_code == 401
 
