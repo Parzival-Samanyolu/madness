@@ -108,4 +108,5 @@ docs/SETUP-FEDORA.md blank-disk guide for the GPU box
 - The GPU box opens **no ports**. The model listens on 127.0.0.1 and is reached only through an outgoing SSH tunnel.
   On the VPS the tunnel user `madness-tunnel` has no shell and may only open that one tunnel port.
 - Login and sign-up are rate-limited per IP. Banning a user logs them out everywhere.
+- To close sign-ups: `sudo madness set SIGNUPS_OPEN false`. Admins can still add accounts (Admin › Users › Add user, with a one-time password) and delete them (open a user › Delete user).
 - Pairing runs over HTTPS with a one-time code that expires after 15 minutes.
