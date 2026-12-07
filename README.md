@@ -110,3 +110,11 @@ docs/SETUP-FEDORA.md blank-disk guide for the GPU box
 - Login and sign-up are rate-limited per IP. Banning a user logs them out everywhere.
 - To close sign-ups: `sudo madness set SIGNUPS_OPEN false`. Admins can still add accounts (Admin › Users › Add user, with a one-time password) and delete them (open a user › Delete user).
 - Pairing runs over HTTPS with a one-time code that expires after 15 minutes.
+
+## Roadmap
+
+- **Manage the GPU box from the admin panel.** A small service on the GPU box keeps a connection to the VPS and
+  waits for commands, so the box can be run without being in the room: change the context and the number of chats,
+  restart the model, update it (`madness update`), and see its logs, GPU memory and temperature. It accepts only a
+  fixed list of commands, never a free shell. The VPS can't reach the box today (it only sees the model through the
+  tunnel), so this needs one install on the box itself the next time someone is at it.

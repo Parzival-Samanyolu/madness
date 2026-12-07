@@ -45,6 +45,9 @@ http://:18090 {
 		root * /srv
 		@assets path /assets/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
+		# Pages (index.html) are checked every time, so an update shows up without a hard refresh.
+		@pages not path /assets/*
+		header @pages Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
 	}
