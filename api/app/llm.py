@@ -114,6 +114,8 @@ class StreamResult:
         self.completion_tokens = 0
         self.cached_tokens = 0
         self.got_usage = False
+        self.fallback = False
+        self.model = ""  # the model that answered (see served_model)
 
     def finalize(self, prompt_text: str):
         if not self.got_usage:
@@ -124,6 +126,8 @@ class StreamResult:
 async def stream_chat(body: dict, result: StreamResult) -> AsyncIterator[bytes]:
     """Yields raw SSE lines from the model server while collecting text + usage."""
     fb = await use_fallback()
+    result.fallback = fb
+    result.model = get_settings().model_name
     async with client(fb) as c:
         async with c.stream("POST", "/v1/chat/completions", json=for_fallback(body) if fb else body) as r:
             if r.status_code != 200:
@@ -174,6 +178,8 @@ def _collect(data: str, result: StreamResult):
         chunk = json.loads(data)
     except ValueError:
         return
+    if result.fallback and isinstance(chunk.get("model"), str):
+        result.model = chunk["model"][:120]  # OpenRouter says which backup model answered
     usage = chunk.get("usage")
     if usage:
         result.prompt_tokens = usage.get("prompt_tokens", 0)
@@ -201,7 +207,10 @@ async def complete_chat(body: dict) -> dict:
         r = await c.post("/v1/chat/completions", json=for_fallback(body) if fb else body)
         if r.status_code != 200:
             raise LLMError(r.status_code, r.text[:500])
-        return r.json()
+        data = r.json()
+        served = data.get("model") if fb and isinstance(data.get("model"), str) else get_settings().model_name
+        data["_served_model"] = served[:120]  # callers pop this before replying
+        return data
 
 
 async def health() -> bool:

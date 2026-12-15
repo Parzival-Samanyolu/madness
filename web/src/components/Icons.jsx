@@ -34,3 +34,4 @@ export const ArrowRight = (p) => <I {...p}><path d="M5 12h14M13 6l6 6-6 6" /></I
 export const PinIcon = (p) => <I {...p}><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z" /><path d="M12 15v5" /></I>
 export const ShareIcon = (p) => <I {...p}><path d="M12 15V4" /><path d="m7.5 8.5 4.5-4.5 4.5 4.5" /><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" /></I>
 export const DownloadIcon = (p) => <I {...p}><path d="M12 4v11" /><path d="m7.5 10.5 4.5 4.5 4.5-4.5" /><path d="M5 20h14" /></I>
+export const FlameIcon = (p) => <I {...p}><path d="M12 21a7 7 0 0 0 7-7c0-4-3-6-4-9-1 2-2 3-3.5 3.5C11 6 10 4 10 3 7 5 5 9 5 14a7 7 0 0 0 7 7z" /><path d="M12 21a3 3 0 0 0 3-3c0-2-1.5-3-2-4.5-.5 1-1 1.5-2 2-.6.6-1 1.4-1 2.5a3 3 0 0 0 2 3z" /></I>

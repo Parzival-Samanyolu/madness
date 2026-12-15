@@ -115,7 +115,7 @@ async def chat_completions(request: Request, auth: tuple[User, ApiKey] = Depends
         pt = u.get("prompt_tokens") or llm.estimate_tokens(prompt_text)
         ct = u.get("completion_tokens") or llm.estimate_tokens(
             "".join((c.get("message") or {}).get("content") or "" for c in data.get("choices", [])))
-        record(db, user, "api", pt, ct, key, llm.cached_tokens(u, data))
+        record(db, user, "api", pt, ct, key, llm.cached_tokens(u, data), data.pop("_served_model", ""))
         data["model"] = get_settings().public_model
         data.pop("provider", None)
         data["usage"] = llm.public_usage({**u, "prompt_tokens": pt, "completion_tokens": ct}, data,

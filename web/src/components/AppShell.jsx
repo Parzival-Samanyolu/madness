@@ -8,7 +8,7 @@ import { Confirm, Dropdown } from './ui'
 import SettingsModal from './SettingsModal'
 import ShareModal from './ShareModal'
 import {
-  BookIcon, ChartIcon, DotsIcon, EditIcon, GearIcon, KeyIcon, LogoutIcon, MoonIcon, NewChatIcon, PinIcon,
+  BookIcon, ChartIcon, DotsIcon, EditIcon, FlameIcon, GearIcon, KeyIcon, LogoutIcon, MoonIcon, NewChatIcon, PinIcon,
   SearchIcon, ShareIcon, ShieldIcon, SidebarIcon, SunIcon, TrashIcon, XIcon,
 } from './Icons'
 
@@ -144,6 +144,7 @@ function Sidebar() {
             <button onClick={() => setSearching(true)} className="menu-item"><SearchIcon size={18} />Search chats</button>
           )}
           <NavLink to="/keys" onClick={closeMobile} className={({ isActive }) => `menu-item ${isActive ? 'bg-hover' : ''}`}><KeyIcon size={18} />API keys</NavLink>
+          <NavLink to="/stats" onClick={closeMobile} className={({ isActive }) => `menu-item ${isActive ? 'bg-hover' : ''}`}><FlameIcon size={18} />Stats</NavLink>
         </div>
         <nav className="mt-4 flex-1 overflow-y-auto px-2 pb-2" aria-label="Chats">
           {convs.length === 0 && <p className="px-2.5 text-sm text-ink-3">Your chats will show up here.</p>}

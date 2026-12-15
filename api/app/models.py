@@ -53,6 +53,8 @@ class Usage(Base):
     # input tokens the model server had cached (cheaper), and the request's price in USD
     cached_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    # the model that answered (the GPU box's model, or a fallback); empty for rows from before this was tracked
+    model: Mapped[str] = mapped_column(String(120), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
 
