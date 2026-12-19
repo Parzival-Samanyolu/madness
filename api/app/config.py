@@ -19,8 +19,8 @@ class Plan(BaseModel):
 
 
 # Context per chat, matched to the GPU box's pool (LLM_CTX / LLM_PARALLEL there, minus a little margin for
-# token estimates): 128_000 for 2 x 131072, 64_000 for 2 x 65536. Set PLAN_CONTEXT_TOKENS in the VPS's .env.
-CONTEXT_TOKENS = int(os.environ.get("PLAN_CONTEXT_TOKENS") or 128_000)
+# token estimates): 64_000 for 1 x 65536, 128_000 for 2 x 131072. Set PLAN_CONTEXT_TOKENS in the VPS's .env.
+CONTEXT_TOKENS = int(os.environ.get("PLAN_CONTEXT_TOKENS") or 64_000)
 
 # Internal names stay "free"/"pro" (stored on users); people see Neuron and Myelin.
 PRICE_PER_MILLION_USD = 5.0

@@ -373,8 +373,8 @@ gpu_start_model() {
     local unit; unit=$(ss -ltnp 'sport = :8080' | grep -oP 'pid=\K[0-9]+' | head -1 | xargs -r ps -o unit= -p 2>/dev/null | head -1)
     die "Port 8080 is already used by another program ($who${unit:+, service $unit}). Stop it${unit:+ with: sudo systemctl disable --now $unit}, then run this again."
   fi
-  [[ -n $(env_get LLM_CTX) ]] || env_set LLM_CTX 262144
-  [[ -n $(env_get LLM_PARALLEL) ]] || env_set LLM_PARALLEL 2
+  [[ -n $(env_get LLM_CTX) ]] || env_set LLM_CTX 65536
+  [[ -n $(env_get LLM_PARALLEL) ]] || env_set LLM_PARALLEL 1
   # A fully downloaded model starts offline: llama.cpp otherwise asks Hugging Face for updates first, which on a
   # flaky network can hang at "initializing" with no error. Partial downloads end in .downloadInProgress.
   local m; m=$(env_get LLM_MODEL); m=${m:-ggml-org/Inkling-2-Mini-GGUF:IQ4_NL}
@@ -385,11 +385,12 @@ gpu_start_model() {
   else
     env_set LLM_OFFLINE 0
   fi
-  # Goal: 2 chats that can each reach 131072 tokens (pool 262144, ~4.5 GB at 8-bit; plans allow 128k). The model
+  # Goal: one chat that can reach 65536 tokens (pool ~2.2 GB with the fp16 KV cache; plans allow 64k). The model
   # (17.6 GB) is bigger than the 16 GB card, so the experts of some of its 24 layers live in system RAM (--n-cpu-moe).
-  # Fewer layers in RAM is faster, so try those first; only then fall back to a smaller pool (64k per chat).
+  # Fewer layers in RAM is faster, so try those first; a bigger pool set by hand (LLM_CTX) is tried first too.
   local tries=("262144 8" "262144 10" "262144 12" "262144 14" "262144 16" "262144 18" "262144 20" "262144 24"
-               "131072 4" "131072 6" "131072 8" "131072 10" "131072 12" "131072 14" "131072 16" "131072 18" "131072 20" "131072 24")
+               "131072 4" "131072 6" "131072 8" "131072 10" "131072 12" "131072 14" "131072 16" "131072 18" "131072 20" "131072 24"
+               "65536 2" "65536 4" "65536 6" "65536 8" "65536 10" "65536 12" "65536 14" "65536 16" "65536 18" "65536 20" "65536 24")
   for t in "${tries[@]}"; do
     local ctx=${t% *} moe=${t#* }
     (( ctx > $(env_get LLM_CTX) )) && continue
@@ -419,7 +420,7 @@ gpu_start_model() {
 }
 
 # The model setup this version of Madness expects. `madness update` re-fits the model when it changes.
-MODEL_SETUP=inkling2-mini-2x128k
+MODEL_SETUP=inkling2-mini-1x64k-f16
 
 # Re-fits the context pool and RAM split for the current model (after an update changed it).
 tune_gpu() {
@@ -429,9 +430,9 @@ tune_gpu() {
     ok "LLM_MODEL is set to $model; leaving its settings alone"; env_set MODEL_SETUP "$MODEL_SETUP"; return 0
   fi
   # Start from the new goal; Qwen's sampling and 40-layer split no longer apply.
-  env_set LLM_CTX 262144
-  env_set LLM_PARALLEL 2
-  for k in LLM_TEMP LLM_TOP_P LLM_TOP_K LLM_MIN_P; do sed -i "/^$k=/d" "$DIR/.env"; done
+  env_set LLM_CTX 65536
+  env_set LLM_PARALLEL 1
+  for k in LLM_TEMP LLM_TOP_P LLM_TOP_K LLM_MIN_P LLM_KV_TYPE; do sed -i "/^$k=/d" "$DIR/.env"; done
   compose pull -q llm
   gpu_start_model
   env_set MODEL_SETUP "$MODEL_SETUP"
