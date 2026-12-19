@@ -34,16 +34,16 @@ services:
       - --flash-attn
       - "on"
       - --ctx-size
-      - ${LLM_CTX:-262144}      # one pool shared by all chats (--kv-unified); each chat can use up to 131072 (Inkling 2 Mini needs ~17 KB per token)
+      - ${LLM_CTX:-65536}       # one pool shared by all chats (--kv-unified): 64k for one chat (~2.2 GB at fp16, ~34 KB per token)
       - --parallel
-      - ${LLM_PARALLEL:-2}      # chats generating at the same time; 2 x 131072 = 262144 so each can reach the plans' 128k
+      - ${LLM_PARALLEL:-1}      # chats generating at the same time; others wait their turn. 1 x 65536 so a chat reaches the plans' 64k
       - --n-cpu-moe
       - ${LLM_CPU_MOE:-12}      # layers (of 24) whose experts stay in system RAM: the 17.6 GB model doesn't fit in 16 GB
       - --kv-unified
       - --cache-type-k
-      - q8_0
+      - ${LLM_KV_TYPE:-f16}     # KV cache precision: f16 (full quality) or q8_0 (half the memory)
       - --cache-type-v
-      - q8_0
+      - ${LLM_KV_TYPE:-f16}
       - --jinja
       - --reasoning-format
       - deepseek

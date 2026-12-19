@@ -10,6 +10,7 @@ import { Login, Signup } from './pages/AuthPages'
 import Chat from './pages/Chat'
 import Keys from './pages/Keys'
 import Usage from './pages/Usage'
+import Stats from './pages/Stats'
 import Docs from './pages/Docs'
 import Admin from './pages/Admin'
 import Pricing from './pages/Pricing'
@@ -36,6 +37,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
             <Route path="/chat/:id" element={<Chat />} />
             <Route path="/keys" element={<Keys />} />
             <Route path="/usage" element={<Usage />} />
+            <Route path="/stats" element={<Stats />} />
             <Route path="/admin" element={<RequireAuth admin><Admin /></RequireAuth>} />
           </Route>
           {/* login / sign-up: standalone */}

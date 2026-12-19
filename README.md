@@ -68,14 +68,15 @@ To change a user's plan, use the Admin page. Stripe billing has a stub ready in 
 ## GPU capacity (RTX 5060 Ti, 16 GB)
 
 - The model file is about 17.6 GB (4-bit), a bit more than the card's 16 GB, so the experts of some of its 24 layers live in system RAM (32 GB) and the rest stays on the GPU. Its image encoder is never loaded (`--no-mmproj`), so that memory goes to chats too.
-- The rest of the GPU holds a **shared context pool** (8-bit KV cache, about 4.5 GB for 256k tokens, ~17 KB per token), so 2 chats can each reach the plans' **128k**. The smaller pool leaves room to keep more of the model on the GPU, so each chat is faster. Its middle layers run three times per token, so expect it a little slower per token than its 3.4B active parameters suggest; `madness bench` shows the real numbers.
-- If 2 x 128k leaves too little of the model on the GPU: `sudo /opt/madness/install.sh fit 131072` on the GPU box (2 x 64k, more of the model on the GPU), then `sudo madness set PLAN_CONTEXT_TOKENS 64000` on the VPS so the plans match.
-- The model itself handles up to 1M tokens; the 16 GB card is what limits the pool. For more chats: `sudo madness set LLM_PARALLEL 4` plus `LLM_CTX 524288` and `LLM_CPU_MOE 17` (4 x 128k, slower per chat).
-- **2 chats generate at the same time** by default; more requests queue until one finishes.
+- The rest of the GPU holds the **context pool**: 64k tokens for **one chat at a time**, with a full-precision (fp16) KV cache (about 2.2 GB, ~34 KB per token), so a chat reaches the plans' **64k**. The small pool leaves room to keep more of the model on the GPU, so answers are faster. Its middle layers run three times per token, so expect it a little slower per token than its 3.4B active parameters suggest; `madness bench` shows the real numbers.
+- **One chat generates at a time**; other requests wait their turn.
+- Half the KV memory for twice the context: `sudo madness set LLM_KV_TYPE q8_0` (8-bit cache) on the GPU box.
+- Back to 2 chats x 128k at 8-bit: on the GPU box `sudo madness set LLM_KV_TYPE q8_0`, `LLM_PARALLEL 2`, then `sudo /opt/madness/install.sh fit 262144`; on the VPS `sudo madness set PLAN_CONTEXT_TOKENS 128000` so the plans match.
+- The model itself handles up to 1M tokens; the 16 GB card is what limits the pool.
 - Modes: `low` answers without thinking, `medium` thinks up to 4096 tokens, `high` thinks without a cap.
 - Run `madness bench` to measure, then raise `LLM_PARALLEL` while "tok/s per user" stays above about 15.
 - If the pool doesn't fit, the installer moves more experts to RAM, then tries smaller pools, on its own.
-- **Updating from Qwen3.6:** `sudo madness update` on the GPU box downloads Inkling 2 Mini and fits it again by itself; then `sudo madness update` on the VPS for the 128k plans.
+- **Updating from Qwen3.6:** `sudo madness update` on the GPU box downloads Inkling 2 Mini and fits it again by itself; then `sudo madness update` on the VPS for the 64k plans.
 - **Back to Qwen3.6:** on the GPU box `sudo madness set LLM_MODEL unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q4_K_M` plus `LLM_CTX 262144`, `LLM_CPU_MOE 28`, `LLM_TEMP 0.6`, `LLM_TOP_P 0.95`, `LLM_TOP_K 20`; on the VPS `sudo madness set MODEL_NAME qwen3.6-35b-a3b` and set the plans back to 64k.
 
 ## Developing on your Mac (optional)
