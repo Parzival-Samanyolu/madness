@@ -2,7 +2,9 @@
 
 Users see **Synapse** and the model **synapse-2**. `madness` is only the internal name (CLI, folders, services).
 
-Your own AI service: a ChatGPT-style website plus an OpenAI-compatible API, running **Inkling 2 Mini** (Thinking Machines, Apache 2.0) on your own RTX 5060 Ti.
+**Run your own AI service at home:** a ChatGPT-style website plus an OpenAI-compatible API, with the model on your own graphics card. It runs **Inkling 2 Mini** (Thinking Machines, Apache 2.0) on an RTX 5060 Ti.
+
+[Install](#install) · [Use the API](#use-the-api) · [Day-to-day commands](#day-to-day) · [Try it on a Mac without a GPU](#developing-on-your-mac-optional)
 
 ```
  Internet ──HTTPS──► VPS (website, API, accounts, database)
@@ -12,7 +14,15 @@ Your own AI service: a ChatGPT-style website plus an OpenAI-compatible API, runn
 ```
 
 **What users get:** sign-up and login, streaming chat with code highlighting and a visible "thinking" section, saved conversations, automatic context compression at 80%, API keys, and a usage dashboard.
-**What you get:** an admin page with stats, ban and plan controls, free/pro plans with daily limits, automatic HTTPS, daily database backups, and one-command updates.
+**What you get:** an admin page with stats, ban and plan controls, two plans with weekly allowances, automatic HTTPS, daily database backups, and one-command updates.
+
+## What you need
+
+| | |
+|---|---|
+| **A small VPS** | Ubuntu, Debian or Fedora with 1 GB of RAM and a public IP. It holds the website, accounts and database. |
+| **A GPU computer** | Set up and tuned for an RTX 5060 Ti with 16 GB, 32 GB of system RAM and Fedora KDE. It can stay behind your home router. |
+| **A domain** | Optional. You get a free address with HTTPS to start with. |
 
 ---
 
@@ -57,13 +67,26 @@ Run these on either machine (`madness help` lists them all):
 | `madness logs` | live logs |
 | `sudo madness update` | pull the newest code from GitHub and restart |
 | `madness bench` | how many users the GPU can serve at once |
-| `sudo madness set LLM_PARALLEL 12` | more chats at once (GPU box) |
+| `sudo madness set LLM_PARALLEL 2` | more chats at once (GPU box) |
 | `sudo madness backup` / `restore` | database backups (VPS, also daily at 04:00) |
 | `sudo madness pair` | (re)connect a GPU box (VPS) |
 
 **To change plans and limits**, edit `api/app/config.py` (`PLANS`), push, then run `sudo madness update` on the VPS.
-The Free and Pro plans each set requests/minute, tokens/day, context size, answer length and parallel chats.
+The two plans, Neuron (`free`) and Myelin (`pro`), each set requests/minute, a weekly allowance, context size, answer length and parallel chats.
 To change a user's plan, use the Admin page. Stripe billing has a stub ready in `api/app/routers/billing.py`.
+
+## Use the API
+
+It speaks the OpenAI Chat Completions format, so any OpenAI SDK or tool works. Create a key on your site's **API keys** page (it starts with `syn_sk_`), then:
+
+```bash
+curl https://<your-site>/v1/chat/completions \
+  -H "Authorization: Bearer $SYNAPSE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "synapse-2", "messages": [{"role": "user", "content": "Write a haiku about GPUs"}]}'
+```
+
+Python and JavaScript examples are on your site's `/docs` page. Synapse is also built into [Xarı](https://github.com/Parzival-Samanyolu/xari-bulbul), a coding agent for desktop and terminal: paste your key under **Settings → Providers**.
 
 ## GPU capacity (RTX 5060 Ti, 16 GB)
 
